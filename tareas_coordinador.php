@@ -17,7 +17,7 @@
     ?>
     
     <div class="container">
-        <div class="page-header">
+        <div class="page-header text-center">
             <h1><?php echo htmlspecialchars($page_title); ?></h1>
             <p class="page-description">Gestiona la asignación de clientes a los asesores</p>
             <div class="header-actions">
@@ -54,42 +54,43 @@
                 </a>
             </div>
         <?php else: ?>
-            <div class="tareas-grid">
+            <div class="cargas-list">
                 <?php foreach ($cargas as $carga): ?>
-                    <div class="card tarea-card">
-                        <div class="card-header">
-                            <div class="header-content">
+                    <div class="carga-item">
+                        <div class="carga-header">
+                            <div class="carga-title">
                                 <h3><?php echo htmlspecialchars($carga['nombre_cargue'] ?? ''); ?></h3>
-                                <span class="badge badge-info">
-                                    <i class="fas fa-calendar"></i> 
-                                    <?php echo date('d/m/Y', strtotime($carga['fecha_cargue'])); ?>
-                                </span>
+                                <div class="carga-meta">
+                                    <span class="badge badge-info">
+                                        <i class="fas fa-calendar"></i> 
+                                        <?php echo date('d/m/Y', strtotime($carga['fecha_cargue'])); ?>
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="carga-stats">
+                                <div class="stat-item">
+                                    <span class="stat-number"><?php echo $carga['total_clientes'] ?? 'N/A'; ?></span>
+                                    <span class="stat-label">Total</span>
+                                </div>
+                                <div class="stat-item">
+                                    <span class="stat-number"><?php echo $carga['clientes_asignados'] ?? 'N/A'; ?></span>
+                                    <span class="stat-label">Asignados</span>
+                                </div>
+                                <div class="stat-item">
+                                    <span class="stat-number"><?php echo $carga['clientes_pendientes'] ?? 'N/A'; ?></span>
+                                    <span class="stat-label">Pendientes</span>
+                                </div>
                             </div>
                         </div>
-                        <div class="card-body">
-                            <div class="carga-info">
-                                <div class="info-item">
-                                    <i class="fas fa-users"></i>
-                                    <span>Total Clientes: <strong><?php echo $carga['total_clientes'] ?? 'N/A'; ?></strong></span>
-                                </div>
-                                <div class="info-item">
-                                    <i class="fas fa-user-check"></i>
-                                    <span>Asignados: <strong><?php echo $carga['clientes_asignados'] ?? 'N/A'; ?></strong></span>
-                                </div>
-                                <div class="info-item">
-                                    <i class="fas fa-user-clock"></i>
-                                    <span>Pendientes: <strong><?php echo $carga['clientes_pendientes'] ?? 'N/A'; ?></strong></span>
-                                </div>
-                            </div>
-
+                        <div class="carga-content">
                             <div class="asesores-section">
                                 <h4>Asignar a Asesores</h4>
                                 <form method="POST" action="index.php?action=asignarClientes" class="asignacion-form">
                                     <input type="hidden" name="carga_id" value="<?php echo $carga['id']; ?>">
                                     
-                                    <div class="asesores-grid">
+                                    <div class="asesores-list">
                                         <?php foreach ($asesores as $asesor): ?>
-                                            <div class="asesor-item">
+                                            <div class="asesor-list-item">
                                                 <div class="asesor-info">
                                                     <div class="asesor-avatar">
                                                         <i class="fas fa-user"></i>
@@ -98,11 +99,17 @@
                                                         <strong><?php echo htmlspecialchars($asesor['nombre_completo'] ?? ''); ?></strong>
                                                         <small class="text-muted"><?php echo ucfirst($asesor['rol']); ?></small>
                                                     </div>
+                                                    <div class="asesor-stats">
+                                                        <span class="current-assigned">
+                                                            <i class="fas fa-users"></i>
+                                                            <?php echo $asesor['clientes_por_carga'][$carga['id']] ?? 0; ?> asignados
+                                                        </span>
+                                                    </div>
                                                 </div>
                                                 <div class="asignacion-input">
-                                                    <label for="asesor_<?php echo $asesor['id']; ?>">Cantidad:</label>
+                                                    <label for="asesor_<?php echo $asesor['id']; ?>">Nueva asignación:</label>
                                                     <input type="number" 
-                                                           id="asesor_<?php echo $asesor['id']; ?>"
+                                                           id="asesor_<?php echo $asesor['id']; ?>" 
                                                            name="asignaciones[<?php echo $asesor['id']; ?>]" 
                                                            min="0" 
                                                            max="1000" 
@@ -123,17 +130,15 @@
                                     </div>
                                 </form>
                             </div>
+                        </div>
 
-                            <div class="card-actions">
-                                <a href="index.php?action=ver_clientes&carga_id=<?php echo $carga['id']; ?>" 
-                                   class="btn btn-outline-primary">
-                                    <i class="fas fa-eye"></i> Ver Clientes
-                                </a>
-                                <a href="index.php?action=ver_actividades&carga_id=<?php echo $carga['id']; ?>" 
-                                   class="btn btn-outline-info">
-                                    <i class="fas fa-chart-line"></i> Ver Actividades
-                                </a>
-                            </div>
+                        <div class="carga-actions">
+                            <a href="index.php?action=ver_clientes&carga_id=<?php echo $carga['id']; ?>" class="btn btn-outline-primary btn-sm">
+                                <i class="fas fa-users"></i> Ver Clientes
+                            </a>
+                            <a href="index.php?action=ver_actividades&carga_id=<?php echo $carga['id']; ?>" class="btn btn-outline-info btn-sm">
+                                <i class="fas fa-chart-line"></i> Ver Actividades
+                            </a>
                         </div>
                     </div>
                 <?php endforeach; ?>
@@ -188,15 +193,79 @@
     </script>
 
     <style>
-        .tareas-grid {
-            display: grid;
-            gap: 20px;
-            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+        .cargas-list {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 0 20px;
         }
         
-        .tarea-card {
+        .carga-item {
+            background: #fff;
             border: 1px solid #e9ecef;
-            transition: transform 0.2s, box-shadow 0.2s;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            transition: box-shadow 0.2s;
+        }
+        
+        .carga-item:hover {
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+        
+        .carga-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            border-bottom: 1px solid #dee2e6;
+        }
+        
+        .carga-title h3 {
+            margin: 0 0 8px 0;
+            color: #495057;
+            font-size: 1.4rem;
+        }
+        
+        .carga-meta {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .carga-stats {
+            display: flex;
+            gap: 20px;
+        }
+        
+        .stat-item {
+            text-align: center;
+        }
+        
+        .stat-number {
+            display: block;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #007bff;
+        }
+        
+        .stat-label {
+            font-size: 0.9rem;
+            color: #6c757d;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .carga-content {
+            padding: 20px;
+        }
+        
+        .carga-actions {
+            padding: 15px 20px;
+            background: #f8f9fa;
+            border-top: 1px solid #dee2e6;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
         }
         
         .tarea-card:hover {
@@ -212,65 +281,104 @@
         
         .carga-info {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 15px;
-            margin-bottom: 20px;
-            padding: 15px;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px;
+            margin-bottom: 15px;
+            padding: 12px;
             background-color: #f8f9fa;
-            border-radius: 8px;
+            border-radius: 6px;
         }
         
         .info-item {
             display: flex;
             align-items: center;
-            gap: 8px;
-            font-size: 14px;
+            gap: 6px;
+            font-size: 13px;
         }
         
         .info-item i {
             color: #6c757d;
-            width: 16px;
+            width: 14px;
+            font-size: 12px;
         }
         
         .asesores-section h4 {
-            margin-bottom: 15px;
+            margin-bottom: 12px;
             color: #495057;
             border-bottom: 2px solid #e9ecef;
-            padding-bottom: 8px;
+            padding-bottom: 6px;
+            font-size: 16px;
         }
         
-        .asesores-grid {
-            display: grid;
+        .asesores-list {
+            display: flex;
+            flex-direction: column;
             gap: 15px;
             margin-bottom: 20px;
+        }
+        
+        .asesor-list-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            transition: background-color 0.2s;
+        }
+        
+        .asesor-list-item:hover {
+            background: #e9ecef;
+        }
+        
+        .asesor-stats {
+            margin-left: auto;
+            margin-right: 20px;
+        }
+        
+        .current-assigned {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            background: #007bff;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        
+        .current-assigned i {
+            font-size: 0.8rem;
         }
         
         .asesor-item {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 12px;
+            padding: 10px;
             background-color: #f8f9fa;
-            border-radius: 6px;
+            border-radius: 5px;
             border: 1px solid #e9ecef;
         }
         
         .asesor-info {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
         }
         
         .asesor-avatar {
-            width: 40px;
-            height: 40px;
+            width: 35px;
+            height: 35px;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
             color: white;
-            font-size: 16px;
+            font-size: 14px;
         }
         
         .asesor-details {
@@ -279,33 +387,33 @@
         }
         
         .asesor-details small {
-            font-size: 12px;
+            font-size: 11px;
         }
         
         .asignacion-input {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
         }
         
         .asignacion-input label {
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 500;
             margin: 0;
         }
         
         .form-actions {
             display: flex;
-            gap: 10px;
-            margin-bottom: 20px;
+            gap: 8px;
+            margin-bottom: 15px;
         }
         
         .card-actions {
             display: flex;
-            gap: 10px;
+            gap: 8px;
             justify-content: center;
             border-top: 1px solid #e9ecef;
-            padding-top: 15px;
+            padding-top: 12px;
         }
         
         .empty-state {
@@ -336,15 +444,41 @@
             gap: 15px;
         }
         
+        .page-header {
+            margin-bottom: 30px;
+        }
+        
+        .page-header h1 {
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+        }
+        
+        .page-description {
+            font-size: 1.1rem;
+            margin-bottom: 20px;
+            color: #6c757d;
+        }
+        
         @media (max-width: 768px) {
-            .tareas-grid {
-                grid-template-columns: 1fr;
+            .carga-header {
+                flex-direction: column;
+                gap: 15px;
+                text-align: center;
             }
             
-            .asesor-item {
+            .carga-stats {
+                justify-content: center;
+            }
+            
+            .asesor-list-item {
                 flex-direction: column;
                 gap: 15px;
                 align-items: stretch;
+            }
+            
+            .asesor-stats {
+                margin: 0;
+                align-self: center;
             }
             
             .asignacion-input {
@@ -355,7 +489,7 @@
                 flex-direction: column;
             }
             
-            .card-actions {
+            .carga-actions {
                 flex-direction: column;
             }
             

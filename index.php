@@ -25,7 +25,7 @@ try {
 }
 
 $action = isset($_GET['action']) ? $_GET['action'] : 'login';
-$user_rol = isset($_SESSION['user_role']) ? $_SESSION['user_role'] : '';
+$user_role = isset($_SESSION['user_role']) ? $_SESSION['user_role'] : '';
 
 // Lógica de ruteo y control de sesión
 // SOLUCIÓN AL BUCLE: Solo redirigir si no hay sesión Y la acción no es login
@@ -51,13 +51,13 @@ switch ($action) {
         
     case 'dashboard':
         // Se instancia el controlador aquí, basándose en el rol del usuario
-        if ($user_rol === 'administrador') {
+        if ($user_role === 'administrador') {
             $controller = new adminController($pdo);
             $controller->dashboard();
-        } elseif ($user_rol === 'coordinador') {
+        } elseif ($user_role === 'coordinador') {
             $controller = new CoordinadorController($pdo);
             $controller->dashboard();
-        } elseif ($user_rol === 'asesor') {
+        } elseif ($user_role === 'asesor') {
             $controller = new AsesorController($pdo);
             $controller->dashboard();
         } else {
@@ -78,7 +78,7 @@ switch ($action) {
     case 'ver_gestion_asesor':
     case 'asignar_asesor':
     case 'liberar_asesor':
-        if ($user_rol === 'administrador') {
+        if ($user_role === 'administrador') {
             $controller = new adminController($pdo);
             if ($action === 'list_usuarios') $controller->listUsuarios();
             if ($action === 'crear_usuario') $controller->createUsuario();
@@ -101,6 +101,8 @@ switch ($action) {
     case 'tareas_coordinador':
     case 'gestionar_traspasos':
     case 'subir_excel':
+    case 'crear_nueva_base':
+    case 'gestion_cargas':
     case 'list_cargas':
     case 'descargas':
     case 'get_detalles_asesor':
@@ -110,17 +112,24 @@ switch ($action) {
     case 'asignarClientes':
     case 'asignar_automatico':
     case 'resultados_equipo':
-    case 'localizacion_equipo':
     case 'reportes_exportacion':
     case 'ver_clientes':
+    case 'buscar_clientes':
     case 'asignar_clientes':
     case 'ver_gestion_asesor':
-        if ($user_rol === 'coordinador') {
+    case 'get_asesores_disponibles':
+    case 'get_asesores_asignados':
+    case 'asignar_asesor_base':
+    case 'liberar_asesor_base':
+    case 'eliminar_base_datos':
+        if ($user_role === 'coordinador') {
             $controller = new CoordinadorController($pdo);
             if ($action === 'dashboard') $controller->dashboard();
             if ($action === 'tareas_coordinador') $controller->tareas();
             if ($action === 'gestionar_traspasos') $controller->gestionarTraspasos();
             if ($action === 'subir_excel') $controller->uploadExcel();
+            if ($action === 'crear_nueva_base') $controller->crearNuevaBase();
+            if ($action === 'gestion_cargas') $controller->gestionCargas();
             if ($action === 'list_cargas') $controller->listCargas();
             if ($action === 'descargas') $controller->descargas();
             if ($action === 'get_detalles_asesor') $controller->getDetallesAsesor();
@@ -130,11 +139,15 @@ switch ($action) {
             if ($action === 'asignarClientes') $controller->asignarClientes();
             if ($action === 'asignar_automatico') $controller->asignarAutomatico();
             if ($action === 'resultados_equipo') $controller->resultadosEquipo();
-            if ($action === 'localizacion_equipo') $controller->localizacionEquipo();
             if ($action === 'reportes_exportacion') $controller->reportesExportacion();
             if ($action === 'ver_clientes') $controller->verClientes();
             if ($action === 'asignar_clientes') $controller->asignarClientesVista();
             if ($action === 'ver_gestion_asesor') $controller->verGestionAsesor();
+            if ($action === 'get_asesores_disponibles') $controller->getAsesoresDisponibles();
+            if ($action === 'get_asesores_asignados') $controller->getAsesoresAsignados();
+            if ($action === 'asignar_asesor_base') $controller->asignarAsesorBase();
+            if ($action === 'liberar_asesor_base') $controller->liberarAsesorBase();
+            if ($action === 'eliminar_base_datos') $controller->eliminarBaseDatos();
         } else {
             header('Location: index.php?action=login');
             exit;
@@ -147,7 +160,7 @@ switch ($action) {
     case 'exportar_reporte_personalizado':
     case 'exportar_clientes':
     case 'exportar_cargas':
-        if ($user_rol === 'coordinador') {
+        if ($user_role === 'coordinador') {
             $controller = new CoordinadorController($pdo);
             if ($action === 'exportar_gestion_asesor') {
                 // Recopilar todos los filtros del modal
@@ -177,16 +190,14 @@ switch ($action) {
         
     // Acciones para el rol de Asesor
     case 'mis_clientes':
-    case 'mis_tareas':
     case 'gestionar_cliente':
     case 'guardar_tipificacion':
     case 'guardar_cliente_nuevo':
     case 'obtener_siguiente_cliente':
     case 'obtener_historial_cliente':
-        if ($user_rol === 'asesor') {
+        if ($user_role === 'asesor') {
             $controller = new AsesorController($pdo);
             if ($action === 'mis_clientes') $controller->misClientes();
-            if ($action === 'mis_tareas') $controller->misTareas();
             if ($action === 'gestionar_cliente' && isset($_GET['id'])) $controller->gestionarCliente($_GET['id']);
             if ($action === 'guardar_tipificacion') $controller->guardarTipificacion();
             if ($action === 'guardar_cliente_nuevo') $controller->guardarClienteNuevo();

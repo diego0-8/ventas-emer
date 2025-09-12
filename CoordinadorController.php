@@ -9,8 +9,10 @@ class CoordinadorController {
     private $clienteModel;
     private $usuarioModel;
     private $gestionModel;
+    private $pdo;
 
     public function __construct($pdo) {
+        $this->pdo = $pdo;
         $this->cargaModel = new CargaExcelModel($pdo);
         $this->clienteModel = new ClienteModel($pdo);
         $this->usuarioModel = new UsuarioModel($pdo);
@@ -137,31 +139,46 @@ class CoordinadorController {
     }
     
     public function listCargas() {
-        $page_title = "Base de Datos Consolidada";
+        $page_title = "Gestión de Bases de Datos";
         $coordinador_id = $_SESSION['user_id'];
         $cargas = $this->cargaModel->getCargasByCoordinador($coordinador_id);
         
         // Calcular estadísticas para cada carga
-        foreach ($cargas as &$carga) {
-            // Total de clientes en la carga
+        $cargas_con_stats = [];
+        foreach ($cargas as $carga) {
             $carga['total_clientes'] = $this->clienteModel->getTotalClientsByCargaIdAndCoordinador($carga['id'], $coordinador_id);
-            
-            // Clientes asignados (con asesor_id)
             $carga['clientes_asignados'] = $this->clienteModel->getTotalClientsAsignadosByCargaIdAndCoordinador($carga['id'], $coordinador_id);
-            
-            // Clientes pendientes (sin asesor_id)
             $carga['clientes_pendientes'] = $carga['total_clientes'] - $carga['clientes_asignados'];
+            $cargas_con_stats[] = $carga;
         }
+        $cargas = $cargas_con_stats;
         
         require 'views/cargas_excel_list.php';
+    }
+
+    public function gestionCargas() {
+        $page_title = "Gestión de Cargas de Archivos";
+        $coordinador_id = $_SESSION['user_id'];
+        
+        // Obtener cargas existentes para mostrar en la interfaz
+        $cargas = $this->cargaModel->getCargasByCoordinador($coordinador_id);
+        
+        require 'views/gestion_cargas_integrada.php';
     }
 
     public function uploadExcel() {
         $page_title = "Subir Nuevo Archivo CSV";
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['archivo_excel'])) {
-            $nombreCargue = $_POST['nombre_cargue'];
+            $action = $_POST['action'] ?? 'consolidada';
             $usuarioCoordinadorId = $_SESSION['user_id'];
+            
+            // Determinar el nombre según la acción
+            if ($action === 'consolidada') {
+                $nombreCargue = 'BASE_DATOS_CONSOLIDADA';
+            } else {
+                $nombreCargue = $_POST['nombre_cargue'] ?? 'BASE_DATOS_CONSOLIDADA';
+            }
             
             // Verificar el tamaño del archivo
             $fileSize = $_FILES['archivo_excel']['size'];
@@ -169,7 +186,7 @@ class CoordinadorController {
             
             if ($fileSize > $maxFileSize) {
                 $_SESSION['error_message'] = "❌ Error en la carga: El archivo es demasiado grande. El tamaño máximo permitido es 100MB.";
-                header('Location: index.php?action=subir_excel');
+                header('Location: index.php?action=gestion_cargas');
                 exit;
             }
             
@@ -177,7 +194,7 @@ class CoordinadorController {
             $fileType = strtolower(pathinfo($_FILES['archivo_excel']['name'], PATHINFO_EXTENSION));
             if ($fileType !== 'csv') {
                 $_SESSION['error_message'] = "❌ Error en la carga: Solo se permiten archivos CSV.";
-                header('Location: index.php?action=subir_excel');
+                header('Location: index.php?action=gestion_cargas');
                 exit;
             }
             
@@ -185,7 +202,7 @@ class CoordinadorController {
             $handle = fopen($_FILES['archivo_excel']['tmp_name'], 'r');
             if (!$handle) {
                 $_SESSION['error_message'] = "❌ Error en la carga: No se pudo abrir el archivo CSV.";
-                header('Location: index.php?action=subir_excel');
+                header('Location: index.php?action=gestion_cargas');
                 exit;
             }
             
@@ -213,7 +230,8 @@ class CoordinadorController {
                 $page_title = "Subir Nuevo Archivo CSV";
                 $coordinador_id = $_SESSION['user_id'];
                 $cargaExistente = $this->cargaModel->getCargaConsolidada($coordinador_id);
-                require 'views/upload_csv_form.php';
+                header('Location: index.php?action=gestion_cargas');
+                exit;
                 return;
             }
             
@@ -301,7 +319,8 @@ class CoordinadorController {
                 $page_title = "Subir Nuevo Archivo CSV";
                 $coordinador_id = $_SESSION['user_id'];
                 $cargaExistente = $this->cargaModel->getCargaConsolidada($coordinador_id);
-                require 'views/upload_csv_form.php';
+                header('Location: index.php?action=gestion_cargas');
+                exit;
                 return;
             }
             
@@ -331,7 +350,8 @@ class CoordinadorController {
                 $page_title = "Subir Nuevo Archivo CSV";
                 $coordinador_id = $_SESSION['user_id'];
                 $cargaExistente = $this->cargaModel->getCargaConsolidada($coordinador_id);
-                require 'views/upload_csv_form.php';
+                header('Location: index.php?action=gestion_cargas');
+                exit;
                 return;
             }
             
@@ -348,7 +368,7 @@ class CoordinadorController {
                 if (!$cargaId) {
                     $_SESSION['error_message'] = "❌ Error en la carga: No se pudo crear la base de datos consolidada.";
                     fclose($handle);
-                    header('Location: index.php?action=subir_excel');
+                    header('Location: index.php?action=gestion_cargas');
                     exit;
                 }
                 $esNuevaBase = true;
@@ -497,19 +517,13 @@ class CoordinadorController {
             }
             
             // No redirigir, mostrar el formulario con el mensaje
-            $page_title = "Subir Nuevo Archivo CSV";
-            $coordinador_id = $_SESSION['user_id'];
-            $cargaExistente = $this->cargaModel->getCargaConsolidada($coordinador_id);
-            require 'views/upload_csv_form.php';
-            return;
+            header('Location: index.php?action=gestion_cargas');
+            exit;
             
         } else {
-            // Verificar si el coordinador ya tiene una base de datos consolidada
-            $coordinador_id = $_SESSION['user_id'];
-            $cargaExistente = $this->cargaModel->getCargaConsolidada($coordinador_id);
-            
-            // Mostrar formulario
-            require 'views/upload_csv_form.php';
+            // Si no es POST, redirigir a la gestión integrada
+            header('Location: index.php?action=gestion_cargas');
+            exit;
         }
     }
 
@@ -712,16 +726,25 @@ class CoordinadorController {
         $asesores = $this->usuarioModel->getAsesoresByCoordinador($coordinador_id);
         
         // Calcular estadísticas para cada carga
-        foreach ($cargas as &$carga) {
-            // Total de clientes en la carga
+        $cargas_con_stats = [];
+        foreach ($cargas as $carga) {
             $carga['total_clientes'] = $this->clienteModel->getTotalClientsByCargaIdAndCoordinador($carga['id'], $coordinador_id);
-            
-            // Clientes asignados (con asesor_id)
             $carga['clientes_asignados'] = $this->clienteModel->getTotalClientsAsignadosByCargaIdAndCoordinador($carga['id'], $coordinador_id);
-            
-            // Clientes pendientes (sin asesor_id)
             $carga['clientes_pendientes'] = $carga['total_clientes'] - $carga['clientes_asignados'];
+            $cargas_con_stats[] = $carga;
         }
+        $cargas = $cargas_con_stats;
+        
+        // Calcular clientes asignados por asesor para cada carga
+        $asesores_con_clientes = [];
+        foreach ($asesores as $asesor) {
+            $asesor['clientes_por_carga'] = [];
+            foreach ($cargas as $carga) {
+                $asesor['clientes_por_carga'][$carga['id']] = $this->clienteModel->getTotalClientsByAsesorAndCarga($asesor['id'], $carga['id'], $coordinador_id);
+            }
+            $asesores_con_clientes[] = $asesor;
+        }
+        $asesores = $asesores_con_clientes;
         
         require 'views/tareas_coordinador.php';
     }
@@ -1138,7 +1161,7 @@ class CoordinadorController {
     }
 
     /**
-     * Exporta la gestión de todos los asesores a CSV
+     * Exporta la gestión de todos los asesores a CSV con información de base de datos
      */
     public function exportarGestionTodosAsesores($fechaInicio = null, $fechaFin = null) {
         // Desactivar la salida de errores para evitar que se mezclen con el CSV
@@ -1172,10 +1195,17 @@ class CoordinadorController {
             // Encabezados del CSV
             $headers = [
                 'Asesor',
-                'Total Clientes',
-                'Total Llamadas',
-                'Total Ventas',
-                'Porcentaje Llamadas'
+                'Fecha Gestión',
+                'Cliente',
+                'Cédula',
+                'Teléfono',
+                'Celular',
+                'Base de Datos',
+                'Tipo Gestión',
+                'Resultado',
+                'Comentarios',
+                'Próxima Fecha',
+                'Estado'
             ];
             fputcsv($output, $headers);
             
@@ -1184,6 +1214,13 @@ class CoordinadorController {
                 'No hay asesores asignados para exportar',
                 'Período: ' . $fechaInicio . ' a ' . $fechaFin,
                 'Estado: Sin asesores asignados',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
                 '',
                 ''
             ];
@@ -1220,18 +1257,18 @@ class CoordinadorController {
             'Cédula',
             'Teléfono',
             'Celular',
+            'Base de Datos',
             'Tipo Gestión',
             'Resultado',
             'Comentarios',
-            'Próxima Acción',
             'Próxima Fecha',
             'Estado'
         ];
         fputcsv($output, $headers);
         
-        // Datos de todas las gestiones
+        // Datos de todas las gestiones con información de base de datos
         foreach ($asesores as $asesor) {
-            $gestiones = $this->gestionModel->getGestionByAsesorAndFechas($asesor['id'], $fechaInicio, $fechaFin);
+            $gestiones = $this->gestionModel->getGestionByAsesorAndFechasConBaseDatos($asesor['id'], $fechaInicio, $fechaFin);
             
             foreach ($gestiones as $gestion) {
                 $row = [
@@ -1241,10 +1278,10 @@ class CoordinadorController {
                     $this->limpiarDatoCSV($gestion['cedula']),
                     $this->limpiarDatoCSV($gestion['telefono']),
                     $this->limpiarDatoCSV($gestion['celular2']),
+                    $this->limpiarDatoCSV($gestion['base_datos_nombre'] ?? 'Sin base de datos'),
                     $this->limpiarDatoCSV($gestion['tipo_gestion']),
                     $this->limpiarDatoCSV($gestion['resultado']),
                     $this->limpiarDatoCSV($gestion['comentarios']),
-                    $this->limpiarDatoCSV($gestion['proxima_accion'] ?? ''),
                     $this->limpiarDatoCSV($gestion['proxima_fecha'] ?? ''),
                     $this->limpiarDatoCSV($gestion['estado'] ?? 'N/A')
                 ];
@@ -1615,31 +1652,6 @@ class CoordinadorController {
         require 'views/coordinador_resultados_equipo.php';
     }
 
-    public function localizacionEquipo() {
-        $page_title = "Localización del Equipo";
-        $coordinador_id = $_SESSION['user_id'];
-        
-        // Obtener asesores asignados al coordinador
-        $asesores = $this->usuarioModel->getAsesoresByCoordinador($coordinador_id);
-        
-        // Obtener información de cargas y distribución geográfica
-        $cargas = $this->cargaModel->getCargasByCoordinador($coordinador_id);
-        
-        // Calcular distribución de clientes por carga
-        foreach ($cargas as &$carga) {
-            $carga['total_clientes'] = $this->clienteModel->getTotalClientsByCargaIdAndCoordinador($carga['id'], $coordinador_id);
-            $carga['clientes_asignados'] = $this->clienteModel->getTotalClientsAsignadosByCargaIdAndCoordinador($carga['id'], $coordinador_id);
-            $carga['clientes_pendientes'] = $carga['total_clientes'] - $carga['clientes_asignados'];
-        }
-        
-        // Calcular estadísticas de distribución
-        $total_cargas = count($cargas);
-        $total_clientes_sistema = array_sum(array_column($cargas, 'total_clientes'));
-        $total_clientes_asignados = array_sum(array_column($cargas, 'clientes_asignados'));
-        $total_clientes_pendientes = array_sum(array_column($cargas, 'clientes_pendientes'));
-        
-        require 'views/coordinador_localizacion_equipo.php';
-    }
 
     /**
      * Obtiene los detalles completos de un asesor para mostrar en modal
@@ -1786,24 +1798,102 @@ class CoordinadorController {
         $carga_id = $_GET['carga_id'] ?? null;
         
         if (!$carga_id) {
-            header('Location: index.php?action=localizacion_equipo');
+            header('Location: index.php?action=list_cargas');
             exit;
         }
         
         // Verificar que la carga pertenezca al coordinador
         $carga = $this->cargaModel->getCargaByIdAndCoordinador($carga_id, $coordinador_id);
         if (!$carga) {
-            header('Location: index.php?action=localizacion_equipo');
+            header('Location: index.php?action=list_cargas');
             exit;
         }
         
-        // Obtener clientes de la carga
+        // Obtener todos los clientes de la carga
         $clientes = $this->clienteModel->getUnassignedClientsByCargaAndCoordinador($carga_id, $coordinador_id);
+        $total_clientes = count($clientes);
+        
+        // Para la vista inicial, mostrar los primeros 200 clientes
+        $clientes_vista = array_slice($clientes, 0, 200);
         
         // Obtener asesores para asignación
         $asesores = $this->usuarioModel->getAsesoresByCoordinador($coordinador_id);
         
         require 'views/coordinador_ver_clientes.php';
+    }
+
+    /**
+     * Busca clientes por término de búsqueda (AJAX)
+     */
+    public function buscarClientes() {
+        // Limpiar cualquier salida previa
+        if (ob_get_level()) {
+            ob_clean();
+        }
+        
+        // Establecer headers para JSON solo si no se han enviado headers
+        if (!headers_sent()) {
+            header('Content-Type: application/json');
+        }
+        
+        try {
+            $coordinador_id = $_SESSION['user_id'] ?? null;
+            $carga_id = $_GET['carga_id'] ?? null;
+            $search_term = $_GET['search'] ?? '';
+            
+            // Log para debugging
+            error_log("buscarClientes - Coordinador ID: " . $coordinador_id);
+            error_log("buscarClientes - Carga ID: " . $carga_id);
+            error_log("buscarClientes - Search term: " . $search_term);
+            
+            if (!$coordinador_id) {
+                echo json_encode(['success' => false, 'error' => 'No hay sesión activa']);
+                return;
+            }
+            
+            if (!$carga_id) {
+                echo json_encode(['success' => false, 'error' => 'Carga no especificada']);
+                return;
+            }
+            
+            // Verificar que la carga pertenezca al coordinador
+            $carga = $this->cargaModel->getCargaByIdAndCoordinador($carga_id, $coordinador_id);
+            if (!$carga) {
+                echo json_encode(['success' => false, 'error' => 'No tienes acceso a esta carga']);
+                return;
+            }
+            
+            // Buscar clientes
+            $clientes = $this->clienteModel->buscarClientesPorTermino($carga_id, $coordinador_id, $search_term);
+            
+            // Preparar datos para la respuesta
+            $resultados = [];
+            foreach ($clientes as $cliente) {
+                $resultados[] = [
+                    'id' => $cliente['id'],
+                    'nombre' => $cliente['nombre'] ?? 'N/A',
+                    'cedula' => $cliente['cedula'] ?? 'N/A',
+                    'telefono' => $cliente['telefono'] ?? 'N/A',
+                    'celular' => $cliente['celular2'] ?? 'N/A',
+                    'email' => $cliente['email'] ?? 'N/A',
+                    'estado' => isset($cliente['asesor_id']) && $cliente['asesor_id'] ? 'Asignado' : 'Pendiente'
+                ];
+            }
+            
+            $response = [
+                'success' => true,
+                'clientes' => $resultados,
+                'total' => count($resultados),
+                'termino' => $search_term
+            ];
+            
+            error_log("buscarClientes - Respuesta: " . json_encode($response));
+            echo json_encode($response);
+            
+        } catch (Exception $e) {
+            error_log("Error en buscarClientes: " . $e->getMessage());
+            echo json_encode(['success' => false, 'error' => 'Error interno del servidor']);
+        }
     }
 
     /**
@@ -1815,14 +1905,14 @@ class CoordinadorController {
         $carga_id = $_GET['carga_id'] ?? null;
         
         if (!$carga_id) {
-            header('Location: index.php?action=localizacion_equipo');
+            header('Location: index.php?action=list_cargas');
             exit;
         }
         
         // Verificar que la carga pertenezca al coordinador
         $carga = $this->cargaModel->getCargaByIdAndCoordinador($carga_id, $coordinador_id);
         if (!$carga) {
-            header('Location: index.php?action=localizacion_equipo');
+            header('Location: index.php?action=list_cargas');
             exit;
         }
         
@@ -1844,14 +1934,14 @@ class CoordinadorController {
         $asesor_id = $_GET['asesor_id'] ?? null;
         
         if (!$asesor_id) {
-            header('Location: index.php?action=localizacion_equipo');
+            header('Location: index.php?action=list_cargas');
             exit;
         }
         
         // Verificar que el asesor esté asignado al coordinador
         $asesor = $this->usuarioModel->getUsuarioById($asesor_id);
         if (!$asesor || !$this->usuarioModel->isAsesorAsignadoACoordinador($asesor_id, $coordinador_id)) {
-            header('Location: index.php?action=localizacion_equipo');
+            header('Location: index.php?action=list_cargas');
             exit;
         }
         
@@ -2032,6 +2122,388 @@ class CoordinadorController {
         $dato = preg_replace('/\s+/', ' ', $dato);
         
         return $dato;
+    }
+
+    public function crearNuevaBase() {
+        $page_title = "Crear Nueva Base de Datos";
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['archivo_excel_nueva'])) {
+            $nombreBaseDatos = $_POST['nombre_base_datos'];
+            $usuarioCoordinadorId = $_SESSION['user_id'];
+            
+            // Verificar el tamaño del archivo
+            $fileSize = $_FILES['archivo_excel_nueva']['size'];
+            $maxFileSize = 100 * 1024 * 1024; // 100MB para archivos CSV grandes
+            
+            if ($fileSize > $maxFileSize) {
+                $_SESSION['error_message'] = "❌ Error en la carga: El archivo es demasiado grande. El tamaño máximo permitido es 100MB.";
+                header('Location: index.php?action=gestion_cargas');
+                exit;
+            }
+            
+            // Verificar tipo de archivo
+            $fileType = strtolower(pathinfo($_FILES['archivo_excel_nueva']['name'], PATHINFO_EXTENSION));
+            if ($fileType !== 'csv') {
+                $_SESSION['error_message'] = "❌ Error en la carga: Solo se permiten archivos CSV.";
+                header('Location: index.php?action=gestion_cargas');
+                exit;
+            }
+            
+            // Verificar que el nombre no esté en uso
+            $cargaExistente = $this->cargaModel->getCargaByNombre($nombreBaseDatos, $usuarioCoordinadorId);
+            if ($cargaExistente) {
+                $_SESSION['error_message'] = "❌ Error: Ya existe una base de datos con el nombre '$nombreBaseDatos'.";
+                header('Location: index.php?action=gestion_cargas');
+                exit;
+            }
+            
+            // Procesar el archivo CSV
+            $handle = fopen($_FILES['archivo_excel_nueva']['tmp_name'], 'r');
+            if (!$handle) {
+                $_SESSION['error_message'] = "❌ Error en la carga: No se pudo abrir el archivo CSV.";
+                header('Location: index.php?action=gestion_cargas');
+                exit;
+            }
+            
+            // Detectar delimitador automáticamente
+            $first_line = fgets($handle);
+            rewind($handle);
+            
+            $delimiters = [',', ';', "\t"];
+            $delimiter = ',';
+            $max_count = 0;
+            
+            foreach ($delimiters as $d) {
+                $count = substr_count($first_line, $d);
+                if ($count > $max_count) {
+                    $max_count = $count;
+                    $delimiter = $d;
+                }
+            }
+            
+            // Leer encabezados con el delimitador detectado
+            $headers = fgetcsv($handle, 0, $delimiter);
+            if (!$headers) {
+                $_SESSION['error_message'] = "❌ Error en la carga: El archivo CSV está vacío o no tiene encabezados válidos.";
+                fclose($handle);
+                header('Location: index.php?action=gestion_cargas');
+                exit;
+            }
+            
+            // Mapear columnas por nombre (insensible a mayúsculas/minúsculas)
+            $columnMap = [];
+            foreach ($headers as $index => $header) {
+                $headerClean = trim(strtolower($header));
+                $columnMap[$headerClean] = $index;
+            }
+            
+            // Verificar columnas obligatorias
+            $columnasObligatorias = ['nombre', 'cedula', 'telefono'];
+            $columnasFaltantes = [];
+            
+            foreach ($columnasObligatorias as $columna) {
+                $encontrada = false;
+                foreach ($columnMap as $header => $index) {
+                    if (strpos($header, $columna) !== false) {
+                        $encontrada = true;
+                        break;
+                    }
+                }
+                if (!$encontrada) {
+                    $columnasFaltantes[] = $columna;
+                }
+            }
+            
+            if (!empty($columnasFaltantes)) {
+                $_SESSION['error_message'] = "❌ Error en la carga: El archivo CSV debe contener las columnas obligatorias: Nombre, Cédula y Teléfono.";
+                fclose($handle);
+                header('Location: index.php?action=gestion_cargas');
+                exit;
+            }
+            
+            // Crear nueva base de datos independiente
+            $cargaId = $this->cargaModel->crearBaseDatosIndependiente($nombreBaseDatos, $usuarioCoordinadorId);
+            if (!$cargaId) {
+                $_SESSION['error_message'] = "❌ Error en la carga: No se pudo crear la nueva base de datos.";
+                fclose($handle);
+                header('Location: index.php?action=gestion_cargas');
+                exit;
+            }
+            
+            // Contadores para el resumen
+            $clientesNuevos = 0;
+            $clientesDuplicados = 0;
+            $clientesAgregados = 0;
+            $errores = 0;
+            
+            // Procesar cada fila del CSV
+            $rowNumber = 1;
+            while (($data = fgetcsv($handle, 0, $delimiter)) !== false) {
+                $rowNumber++;
+                
+                try {
+                    // Extraer datos usando el mapeo de columnas
+                    $cliente = [];
+                    
+                    // Buscar nombre
+                    foreach ($columnMap as $header => $index) {
+                        if (strpos($header, 'nombre') !== false && isset($data[$index])) {
+                            $cliente['nombre'] = trim($data[$index]);
+                            break;
+                        }
+                    }
+                    
+                    // Buscar cédula
+                    foreach ($columnMap as $header => $index) {
+                        if ((strpos($header, 'cedula') !== false || strpos($header, 'dni') !== false) && isset($data[$index])) {
+                            $cliente['cedula'] = trim($data[$index]);
+                            break;
+                        }
+                    }
+                    
+                    // Buscar teléfono
+                    foreach ($columnMap as $header => $index) {
+                        if (strpos($header, 'telefono') !== false && isset($data[$index])) {
+                            $cliente['telefono'] = trim($data[$index]);
+                            break;
+                        }
+                    }
+                    
+                    // Buscar celular2 (opcional)
+                    foreach ($columnMap as $header => $index) {
+                        if (strpos($header, 'celular') !== false && isset($data[$index])) {
+                            $cliente['celular2'] = trim($data[$index]);
+                            break;
+                        }
+                    }
+                    
+                    // Buscar email (opcional)
+                    foreach ($columnMap as $header => $index) {
+                        if (strpos($header, 'email') !== false && isset($data[$index])) {
+                            $cliente['email'] = trim($data[$index]);
+                            break;
+                        }
+                    }
+                    
+                    // Buscar dirección (opcional)
+                    foreach ($columnMap as $header => $index) {
+                        if (strpos($header, 'direccion') !== false && isset($data[$index])) {
+                            $cliente['direccion'] = trim($data[$index]);
+                            break;
+                        }
+                    }
+                    
+                    // Buscar ciudad (opcional)
+                    foreach ($columnMap as $header => $index) {
+                        if (strpos($header, 'ciudad') !== false && isset($data[$index])) {
+                            $cliente['ciudad'] = trim($data[$index]);
+                            break;
+                        }
+                    }
+                    
+                    // Validar datos obligatorios
+                    if (empty($cliente['nombre']) || empty($cliente['cedula']) || empty($cliente['telefono'])) {
+                        $errores++;
+                        continue;
+                    }
+                    
+                    // Verificar si el cliente ya existe (por cédula)
+                    $clienteExistente = $this->clienteModel->getClienteByCedula($cliente['cedula']);
+                    
+                    if ($clienteExistente) {
+                        // Cliente duplicado - agregar a la nueva base de datos
+                        $this->clienteModel->agregarClienteACarga($cargaId, $clienteExistente['id']);
+                        $clientesDuplicados++;
+                    } else {
+                        // Cliente nuevo - crear y agregar a la nueva base de datos
+                        $nuevoClienteId = $this->clienteModel->crearCliente([
+                            'nombre' => $cliente['nombre'],
+                            'cedula' => $cliente['cedula'],
+                            'telefono' => $cliente['telefono'],
+                            'celular2' => $cliente['celular2'] ?? '',
+                            'email' => $cliente['email'] ?? '',
+                            'direccion' => $cliente['direccion'] ?? '',
+                            'ciudad' => $cliente['ciudad'] ?? ''
+                        ]);
+                        
+                        if ($nuevoClienteId) {
+                            $this->clienteModel->agregarClienteACarga($cargaId, $nuevoClienteId);
+                            $clientesNuevos++;
+                        }
+                    }
+                    
+                    $clientesAgregados++;
+                    
+                } catch (Exception $e) {
+                    $errores++;
+                    error_log("Error procesando fila $rowNumber: " . $e->getMessage());
+                }
+            }
+            
+            fclose($handle);
+            
+            // Mensaje de éxito
+            $mensaje = "✅ Base de datos '$nombreBaseDatos' creada exitosamente!<br>";
+            $mensaje .= "📊 <strong>Resumen:</strong><br>";
+            $mensaje .= "• Clientes nuevos: $clientesNuevos<br>";
+            $mensaje .= "• Clientes duplicados: $clientesDuplicados<br>";
+            $mensaje .= "• Total procesados: $clientesAgregados<br>";
+            if ($errores > 0) {
+                $mensaje .= "• Errores: $errores<br>";
+            }
+            
+            $_SESSION['success_message'] = $mensaje;
+            header('Location: index.php?action=list_cargas');
+            exit;
+        }
+        
+        // Si no es POST, redirigir a la gestión integrada
+        header('Location: index.php?action=gestion_cargas');
+        exit;
+    }
+
+    public function getAsesoresDisponibles() {
+        $cargaId = $_GET['carga_id'] ?? 0;
+        $coordinadorId = $_SESSION['user_id'];
+        
+        $asesores = $this->cargaModel->getAsesoresDisponibles($coordinadorId);
+        
+        header('Content-Type: application/json');
+        echo json_encode($asesores);
+        exit;
+    }
+
+    public function getAsesoresAsignados() {
+        $cargaId = $_GET['carga_id'] ?? 0;
+        $coordinadorId = $_SESSION['user_id'];
+        
+        // Verificar que la carga pertenece al coordinador
+        $carga = $this->cargaModel->getCargaByIdAndCoordinador($cargaId, $coordinadorId);
+        if (!$carga) {
+            header('Content-Type: application/json');
+            echo json_encode([]);
+            exit;
+        }
+        
+        $estadisticas = $this->cargaModel->getEstadisticasBaseDatos($cargaId);
+        
+        header('Content-Type: application/json');
+        echo json_encode($estadisticas['asesores_asignados']);
+        exit;
+    }
+
+    public function asignarAsesorBase() {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $cargaId = $_POST['carga_id'] ?? 0;
+            $asesorId = $_POST['asesor_id'] ?? 0;
+            $coordinadorId = $_SESSION['user_id'];
+            
+            // Verificar que la carga pertenece al coordinador
+            $carga = $this->cargaModel->getCargaByIdAndCoordinador($cargaId, $coordinadorId);
+            if (!$carga) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Base de datos no encontrada']);
+                exit;
+            }
+            
+            // Verificar que el asesor está asignado al coordinador
+            $asesores = $this->cargaModel->getAsesoresDisponibles($coordinadorId);
+            $asesorValido = false;
+            foreach ($asesores as $asesor) {
+                if ($asesor['id'] == $asesorId) {
+                    $asesorValido = true;
+                    break;
+                }
+            }
+            
+            if (!$asesorValido) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Asesor no válido']);
+                exit;
+            }
+            
+            $asignacionesCreadas = $this->cargaModel->asignarAsesorABaseDatos($cargaId, $asesorId);
+            
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => true, 
+                'asignaciones_creadas' => $asignacionesCreadas,
+                'message' => "Se asignaron $asignacionesCreadas clientes al asesor"
+            ]);
+            exit;
+        }
+    }
+
+    public function liberarAsesorBase() {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+     
+            $cargaId = $_POST['carga_id'] ?? 0;
+            $asesorId = $_POST['asesor_id'] ?? 0;
+            $coordinadorId = $_SESSION['user_id'];
+            
+            // Verificar que la carga pertenece al coordinador
+            $carga = $this->cargaModel->getCargaByIdAndCoordinador($cargaId, $coordinadorId);
+            if (!$carga) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Base de datos no encontrada']);
+                exit;
+            }
+            
+            $asignacionesEliminadas = $this->cargaModel->liberarAsesorDeBaseDatos($cargaId, $asesorId);
+            
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => true, 
+                'asignaciones_eliminadas' => $asignacionesEliminadas,
+                'message' => "Se liberaron $asignacionesEliminadas asignaciones del asesor"
+            ]);
+            exit;
+        }
+    }
+
+    public function eliminarBaseDatos() {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $cargaId = $_POST['carga_id'] ?? 0;
+            $coordinadorId = $_SESSION['user_id'];
+            
+            // Verificar que la carga pertenece al coordinador
+            $carga = $this->cargaModel->getCargaByIdAndCoordinador($cargaId, $coordinadorId);
+            if (!$carga) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Base de datos no encontrada']);
+                exit;
+            }
+            
+            // Solo permitir eliminar bases de datos independientes
+            if (isset($carga['tipo_base_datos']) && $carga['tipo_base_datos'] !== 'independiente') {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'No se puede eliminar la base consolidada']);
+                exit;
+            }
+            
+            try {
+                // Eliminar asignaciones primero
+                $this->cargaModel->liberarAsesorDeBaseDatos($cargaId, null);
+                
+                // Eliminar clientes de la carga
+                $stmt = $this->pdo->prepare("DELETE FROM clientes WHERE carga_excel_id = ?");
+                $stmt->execute([$cargaId]);
+                
+                // Eliminar la carga
+                $stmt = $this->pdo->prepare("DELETE FROM cargas_excel WHERE id = ?");
+                $stmt->execute([$cargaId]);
+                
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'message' => 'Base de datos eliminada exitosamente']);
+                exit;
+                
+            } catch (Exception $e) {
+                error_log("Error eliminando base de datos: " . $e->getMessage());
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Error al eliminar la base de datos']);
+                exit;
+            }
+        }
     }
 }
 ?>

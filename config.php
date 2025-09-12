@@ -11,7 +11,7 @@ if (session_status() === PHP_SESSION_NONE) {
 define('DB_HOST', 'localhost');
 define('DB_USER', 'root');
 define('DB_PASS', '');
-define('DB_NAME', 'sitio');
+define('DB_NAME', 'sito3');
 
 // Habilitar reporte de errores para debugging
 error_reporting(E_ALL);

@@ -21,7 +21,6 @@ function getNavbar($currentPage = '', $userRole = '') {
         case 'administrador':
             $menuItems = [
                 'Inicio' => 'index.php?action=dashboard',
-                'Cargues Archivo' => 'index.php?action=list_usuarios',
                 'Gestión' => 'index.php?action=ver_actividades',
                 'Resultados' => 'index.php?action=asignar_personal',
                 'Tareas' => 'index.php?action=ver_actividades',
@@ -34,11 +33,9 @@ function getNavbar($currentPage = '', $userRole = '') {
         case 'coordinador':
             $menuItems = [
                 'Inicio' => 'index.php?action=dashboard',
-                'Cargues Archivo' => 'index.php?action=subir_excel',
                 'Gestión' => 'index.php?action=list_cargas',
                 'Resultados' => 'index.php?action=resultados_equipo',
                 'Tareas' => 'index.php?action=tareas_coordinador',
-                'Localización' => 'index.php?action=localizacion_equipo',
                 'Reportes CSV' => 'index.php?action=reportes_exportacion'
             ];
             break;
@@ -46,9 +43,7 @@ function getNavbar($currentPage = '', $userRole = '') {
         case 'asesor':
             $menuItems = [
                 'Inicio' => 'index.php?action=dashboard',
-                'Mis Clientes' => 'index.php?action=mis_clientes',
-                'Mis Tareas' => 'index.php?action=mis_tareas',
-                'Resultados' => 'index.php?action=dashboard'
+                'Mis Clientes' => 'index.php?action=mis_clientes'
             ];
             break;
             

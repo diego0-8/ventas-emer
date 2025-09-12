@@ -83,5 +83,150 @@ class CargaExcelModel {
         }
         return false;
     }
+
+    /**
+     * Crea una nueva base de datos independiente
+     */
+    public function crearBaseDatosIndependiente($nombreBaseDatos, $coordinadorId) {
+        // Verificar si la columna tipo_base_datos existe
+        $checkColumn = $this->pdo->query("SHOW COLUMNS FROM cargas_excel LIKE 'tipo_base_datos'");
+        $columnExists = $checkColumn->rowCount() > 0;
+        
+        if ($columnExists) {
+            $sql = "INSERT INTO cargas_excel (nombre_cargue, usuario_coordinador_id, fecha_cargue, estado, tipo_base_datos) 
+                    VALUES (?, ?, NOW(), 'Activa', 'independiente')";
+        } else {
+            $sql = "INSERT INTO cargas_excel (nombre_cargue, usuario_coordinador_id, fecha_cargue, estado) 
+                    VALUES (?, ?, NOW(), 'Activa')";
+        }
+        
+        $stmt = $this->pdo->prepare($sql);
+        
+        if ($stmt->execute([$nombreBaseDatos, $coordinadorId])) {
+            return $this->pdo->lastInsertId();
+        }
+        return false;
+    }
+
+    /**
+     * Obtiene estadísticas de una base de datos
+     */
+    public function getEstadisticasBaseDatos($cargaId) {
+        // Total de clientes en la base de datos
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) as total_clientes FROM clientes WHERE carga_excel_id = ?");
+        $stmt->execute([$cargaId]);
+        $totalClientes = $stmt->fetch(PDO::FETCH_ASSOC)['total_clientes'];
+
+        // Clientes asignados
+        $stmt = $this->pdo->prepare("
+            SELECT COUNT(DISTINCT c.id) as clientes_asignados 
+            FROM clientes c 
+            INNER JOIN asignaciones_clientes ac ON c.id = ac.cliente_id 
+            WHERE c.carga_excel_id = ? AND ac.estado != 'no_interesado'
+        ");
+        $stmt->execute([$cargaId]);
+        $clientesAsignados = $stmt->fetch(PDO::FETCH_ASSOC)['clientes_asignados'];
+
+        // Clientes por asignar
+        $clientesPorAsignar = $totalClientes - $clientesAsignados;
+
+        // Asesores asignados a esta base de datos
+        $stmt = $this->pdo->prepare("
+            SELECT DISTINCT u.id, u.nombre_completo, u.usuario
+            FROM usuarios u
+            INNER JOIN asignaciones_clientes ac ON u.id = ac.asesor_id
+            INNER JOIN clientes c ON ac.cliente_id = c.id
+            WHERE c.carga_excel_id = ? AND u.rol = 'asesor'
+        ");
+        $stmt->execute([$cargaId]);
+        $asesoresAsignados = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return [
+            'total_clientes' => $totalClientes,
+            'clientes_asignados' => $clientesAsignados,
+            'clientes_por_asignar' => $clientesPorAsignar,
+            'asesores_asignados' => $asesoresAsignados
+        ];
+    }
+
+    /**
+     * Asigna un asesor a una base de datos
+     */
+    public function asignarAsesorABaseDatos($cargaId, $asesorId) {
+        // Obtener todos los clientes no asignados de esta base de datos
+        $stmt = $this->pdo->prepare("
+            SELECT c.id as cliente_id 
+            FROM clientes c 
+            LEFT JOIN asignaciones_clientes ac ON c.id = ac.cliente_id AND ac.estado != 'no_interesado'
+            WHERE c.carga_excel_id = ? AND ac.cliente_id IS NULL
+        ");
+        $stmt->execute([$cargaId]);
+        $clientesNoAsignados = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $asignacionesCreadas = 0;
+        foreach ($clientesNoAsignados as $cliente) {
+            $stmt = $this->pdo->prepare("
+                INSERT INTO asignaciones_clientes (cliente_id, asesor_id, fecha_asignacion, estado) 
+                VALUES (?, ?, NOW(), 'asignado')
+            ");
+            if ($stmt->execute([$cliente['cliente_id'], $asesorId])) {
+                $asignacionesCreadas++;
+            }
+        }
+
+        return $asignacionesCreadas;
+    }
+
+    /**
+     * Libera un asesor de una base de datos
+     */
+    public function liberarAsesorDeBaseDatos($cargaId, $asesorId) {
+        if ($asesorId === null) {
+            // Liberar todos los asesores de esta base de datos
+            $stmt = $this->pdo->prepare("
+                SELECT ac.id 
+                FROM asignaciones_clientes ac
+                INNER JOIN clientes c ON ac.cliente_id = c.id
+                WHERE c.carga_excel_id = ? AND ac.estado = 'asignado'
+            ");
+            $stmt->execute([$cargaId]);
+        } else {
+            // Liberar solo el asesor específico
+            $stmt = $this->pdo->prepare("
+                SELECT ac.id 
+                FROM asignaciones_clientes ac
+                INNER JOIN clientes c ON ac.cliente_id = c.id
+                WHERE c.carga_excel_id = ? AND ac.asesor_id = ? AND ac.estado = 'asignado'
+            ");
+            $stmt->execute([$cargaId, $asesorId]);
+        }
+        
+        $asignaciones = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $asignacionesEliminadas = 0;
+        foreach ($asignaciones as $asignacion) {
+            $stmt = $this->pdo->prepare("DELETE FROM asignaciones_clientes WHERE id = ?");
+            if ($stmt->execute([$asignacion['id']])) {
+                $asignacionesEliminadas++;
+            }
+        }
+
+        return $asignacionesEliminadas;
+    }
+
+    /**
+     * Obtiene asesores disponibles para asignar
+     */
+    public function getAsesoresDisponibles($coordinadorId) {
+        $stmt = $this->pdo->prepare("
+            SELECT u.id, u.nombre_completo, u.usuario
+            FROM usuarios u
+            INNER JOIN asignaciones_asesor_coordinador aac ON u.id = aac.asesor_id
+            WHERE aac.coordinador_id = ? AND aac.estado = 'Activa' AND u.rol = 'asesor'
+            ORDER BY u.nombre_completo
+        ");
+        $stmt->execute([$coordinadorId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
 ?>

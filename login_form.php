@@ -14,7 +14,7 @@
         
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-image: url(img/Frame14\(1\).png);
+            background-image: url(img/Frame14.png);
             background-size: cover;
             background-position: center center;
             background-repeat: no-repeat;
@@ -243,7 +243,6 @@
 <body>
     <div class="container">
         <div class="header">
-            <img src="img/Frame15-Photoroom.png" alt="logo">
             <p>Sistema de Gestión de Ventas</p>
         </div>
         

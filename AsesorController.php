@@ -254,59 +254,6 @@ class AsesorController {
         }
     }
 
-    public function misTareas() {
-        $page_title = "Mis Tareas y Clientes";
-        $asesorId = $_SESSION['user_id'];
-        
-        // Parámetros de paginación
-        $por_pagina = 10; // Cambiado a 10 por página
-        $pagina_actual = isset($_GET['pagina']) ? max(1, intval($_GET['pagina'])) : 1;
-        $offset = ($pagina_actual - 1) * $por_pagina;
-        
-        // Obtener todos los clientes asignados
-        $todosClientes = $this->clienteModel->getAssignedClientsForAsesor($asesorId);
-        
-        // Separar clientes por estado
-        $clientes_no_gestionados = []; // Primer contacto
-        $clientes_gestionados = []; // Ya llamó (contestó o no)
-        
-        foreach ($todosClientes as $cliente) {
-            if ($cliente['total_gestiones'] == 0) {
-                // Cliente NO GESTIONADO (primer contacto)
-                $clientes_no_gestionados[] = $cliente;
-            } else {
-                // Cliente GESTIONADO (ya llamó, contestó o no)
-                $clientes_gestionados[] = $cliente;
-            }
-        }
-        
-        // Aplicar paginación a cada pestaña
-        $total_no_gestionados = count($clientes_no_gestionados);
-        $total_gestionados = count($clientes_gestionados);
-        
-        $paginas_no_gestionados = ceil($total_no_gestionados / $por_pagina);
-        $paginas_gestionados = ceil($total_gestionados / $por_pagina);
-        
-        // Obtener clientes para la página actual de cada pestaña
-        $clientes_no_gestionados_pagina = array_slice($clientes_no_gestionados, $offset, $por_pagina);
-        $clientes_gestionados_pagina = array_slice($clientes_gestionados, $offset, $por_pagina);
-        
-        // Determinar qué pestaña está activa
-        $pestaña_activa = isset($_GET['tab']) ? $_GET['tab'] : 'no_gestionados';
-        
-        // Calcular paginación para la pestaña activa
-        if ($pestaña_activa === 'no_gestionados') {
-            $total_paginas = $paginas_no_gestionados;
-            $clientes_mostrar = $clientes_no_gestionados_pagina;
-            $total_clientes_mostrar = $total_no_gestionados;
-        } else {
-            $total_paginas = $paginas_gestionados;
-            $clientes_mostrar = $clientes_gestionados_pagina;
-            $total_clientes_mostrar = $total_gestionados;
-        }
-        
-        require 'views/asesor_tareas.php';
-    }
 
     public function gestionarCliente($clienteId) {
         $page_title = "Gestionar Cliente";
@@ -317,7 +264,7 @@ class AsesorController {
         
         if (!$asignacionId) {
             $_SESSION['error_message'] = "No tienes permisos para gestionar este cliente.";
-            header('Location: index.php?action=mis_tareas');
+            header('Location: index.php?action=mis_clientes');
             exit;
         }
         
@@ -430,7 +377,8 @@ class AsesorController {
                 'num_personas' => $_POST['num_personas'] ?? null,
                 'valor_cotizacion' => $_POST['valor_cotizacion'] ?? null,
                 'whatsapp_enviado' => $_POST['whatsapp_enviado'] ?? null,
-                'monto_venta' => ($sub_tipificacion === 'VENTA INGRESADA') ? ($_POST['valor_cotizacion'] ?? null) : null
+                'monto_venta' => ($sub_tipificacion === 'VENTA INGRESADA') ? ($_POST['valor_cotizacion'] ?? null) : null,
+                'proxima_fecha' => $fecha_nueva_llamada
             ];
             
             $gestionId = $this->gestionModel->crearGestion($gestionData);
@@ -681,7 +629,8 @@ class AsesorController {
                 'edad' => $edadCliente,
                 'num_personas' => $numPersonas,
                 'valor_cotizacion' => $valorCotizacion,
-                'whatsapp_enviado' => $whatsappEnviado
+                'whatsapp_enviado' => $whatsappEnviado,
+                'proxima_fecha' => $fechaProximaLlamada
             ];
             
             // Guardar en historial_gestion

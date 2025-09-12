@@ -434,6 +434,33 @@ class GestionModel {
     }
 
     /**
+     * Obtiene gestiones de un asesor en un rango de fechas específico con información de base de datos
+     */
+    public function getGestionByAsesorAndFechasConBaseDatos($asesorId, $fechaInicio, $fechaFin) {
+        try {
+            // Usar la estructura correcta con asignaciones_clientes e incluir información de base de datos
+            $sql = "SELECT hg.*, c.nombre as cliente_nombre, c.cedula, c.telefono, c.celular2,
+                           ac.asesor_id, ac.estado as estado_asignacion,
+                           ce.nombre_cargue as base_datos_nombre, ce.fecha_cargue as base_datos_fecha
+                    FROM historial_gestion hg
+                    JOIN asignaciones_clientes ac ON hg.asignacion_id = ac.id
+                    JOIN clientes c ON ac.cliente_id = c.id
+                    LEFT JOIN cargas_excel ce ON c.carga_excel_id = ce.id
+                    WHERE ac.asesor_id = ? 
+                    AND DATE(hg.fecha_gestion) BETWEEN ? AND ?
+                    ORDER BY hg.fecha_gestion DESC";
+            
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute([$asesorId, $fechaInicio, $fechaFin]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            
+        } catch (Exception $e) {
+            error_log("Error en getGestionByAsesorAndFechasConBaseDatos: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Obtiene gestiones de un asesor con filtros avanzados del modal
      * CORREGIDO para usar la estructura real de la tabla historial_gestion
      */
@@ -568,8 +595,8 @@ class GestionModel {
             $sql = "INSERT INTO historial_gestion (
                         asignacion_id, fecha_gestion, tipo_gestion, comentarios, resultado,
                         monto_venta, duracion_llamada, edad, num_personas, 
-                        valor_cotizacion, whatsapp_enviado
-                    ) VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                        valor_cotizacion, whatsapp_enviado, proxima_fecha
+                    ) VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             
             $stmt = $this->pdo->prepare($sql);
             
@@ -584,7 +611,8 @@ class GestionModel {
                 $gestionData['edad'] ?? $gestionData['edad_cliente'] ?? null,
                 $gestionData['num_personas'] ?? null,
                 $gestionData['valor_cotizacion'] ?? null,
-                $gestionData['whatsapp_enviado'] ?? null
+                $gestionData['whatsapp_enviado'] ?? null,
+                $gestionData['proxima_fecha'] ?? null
             ];
             
             // Ejecutar la consulta
@@ -815,9 +843,14 @@ class GestionModel {
         try {
             $fechaInicio = $this->getFechaInicio($periodo);
             
-            // CONSULTA CORREGIDA: Solo contar gestiones por asignación (correcto)
+            // CONSULTA CORREGIDA: Contar solo clientes actualmente asignados en tabla clientes
             $sql = "SELECT 
-                        COUNT(DISTINCT ac.cliente_id) as total_clientes,
+                        (
+                            -- Contar clientes actualmente asignados en tabla clientes
+                            SELECT COUNT(*) 
+                            FROM clientes c 
+                            WHERE c.asesor_id = ?
+                        ) as total_clientes,
                         (
                             -- Gestiones por asignacion_id únicamente
                             SELECT COUNT(hg1.id) 
@@ -860,11 +893,12 @@ class GestionModel {
                             JOIN asignaciones_clientes ac1 ON hg1.asignacion_id = ac1.id 
                             WHERE ac1.asesor_id = ? AND hg1.fecha_gestion >= ? AND hg1.monto_venta > 0
                         ) as total_ventas_monto
-                    FROM asignaciones_clientes ac
-                    WHERE ac.asesor_id = ? AND ac.estado = 'asignado'";
+                    FROM clientes c
+                    WHERE c.asesor_id = ?";
             
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([
+                $asesorId,  // total_clientes
                 $asesorId, $fechaInicio,  // total_gestiones
                 $asesorId, $fechaInicio,  // contactos_efectivos
                 $asesorId, $fechaInicio,  // ventas_exitosas
@@ -875,10 +909,23 @@ class GestionModel {
             ]);
             $resultado = $stmt->fetch(PDO::FETCH_ASSOC);
             
-            // Asegurar que todos los campos tengan valores por defecto si son null
-            $resultado = array_map(function($value) {
-                return $value !== null ? $value : 0;
-            }, $resultado);
+            // Verificar si la consulta devolvió resultados
+            if ($resultado === false) {
+                $resultado = [
+                    'total_clientes' => 0,
+                    'total_gestiones' => 0,
+                    'contactos_efectivos' => 0,
+                    'ventas_exitosas' => 0,
+                    'ventas_fallidas' => 0,
+                    'tiempo_promedio_conversacion' => 0,
+                    'total_ventas_monto' => 0
+                ];
+            } else {
+                // Asegurar que todos los campos tengan valores por defecto si son null
+                $resultado = array_map(function($value) {
+                    return $value !== null ? $value : 0;
+                }, $resultado);
+            }
             
             // Calcular métricas adicionales con manejo seguro de división por cero
             $resultado['tasa_conversion'] = $resultado['total_gestiones'] > 0 ? 

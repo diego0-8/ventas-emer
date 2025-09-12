@@ -78,12 +78,168 @@ class ClienteModel {
 
     /**
      * Obtiene clientes no asignados por carga filtrando solo los del coordinador específico
+     * EXCLUYE clientes que ya fueron gestionados previamente (tienen historial de gestiones)
      */
     public function getUnassignedClientsByCargaAndCoordinador($cargaId, $coordinadorId) {
         $stmt = $this->pdo->prepare("SELECT c.* FROM clientes c 
                                     JOIN cargas_excel ce ON c.carga_excel_id = ce.id 
-                                    WHERE c.carga_excel_id = ? AND ce.usuario_coordinador_id = ? AND c.asesor_id IS NULL");
+                                    WHERE c.carga_excel_id = ? 
+                                    AND ce.usuario_coordinador_id = ? 
+                                    AND c.asesor_id IS NULL
+                                    AND NOT EXISTS (
+                                        SELECT 1 FROM asignaciones_clientes ac
+                                        JOIN historial_gestion hg ON ac.id = hg.asignacion_id
+                                        WHERE ac.cliente_id = c.id
+                                    )");
         $stmt->execute([$cargaId, $coordinadorId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+    
+    /**
+     * Obtiene clientes liberados que pueden ser reasignados (sin historial de gestiones)
+     */
+    public function getLiberatedClientsAvailableForReassignment($cargaId, $coordinadorId) {
+        $stmt = $this->pdo->prepare("SELECT c.*, ac.asesor_id as asesor_original, ac.fecha_asignacion as fecha_liberacion
+                                    FROM clientes c 
+                                    JOIN cargas_excel ce ON c.carga_excel_id = ce.id 
+                                    JOIN asignaciones_clientes ac ON c.id = ac.cliente_id
+                                    WHERE c.carga_excel_id = ? 
+                                    AND ce.usuario_coordinador_id = ? 
+                                    AND c.asesor_id IS NULL
+                                    AND ac.estado = 'liberado'
+                                    AND NOT EXISTS (
+                                        SELECT 1 FROM historial_gestion hg 
+                                        WHERE hg.asignacion_id = ac.id
+                                    )
+                                    ORDER BY ac.fecha_asignacion DESC");
+        $stmt->execute([$cargaId, $coordinadorId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+    
+    /**
+     * Obtiene el total de clientes asignados por asesor y carga específica
+     */
+    public function getTotalClientsByAsesorAndCarga($asesorId, $cargaId, $coordinadorId) {
+        $sql = "SELECT COUNT(*) AS total FROM clientes c 
+                JOIN cargas_excel ce ON c.carga_excel_id = ce.id 
+                WHERE c.asesor_id = ? AND c.carga_excel_id = ? AND ce.usuario_coordinador_id = ?";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$asesorId, $cargaId, $coordinadorId]);
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $result['total'] ?? 0;
+    }
+    
+    /**
+     * Busca clientes por término de búsqueda en una carga específica
+     * Optimizado para millones de registros
+     */
+    public function buscarClientesPorTermino($cargaId, $coordinadorId, $searchTerm) {
+        // Limpiar término de búsqueda
+        $searchTerm = trim($searchTerm);
+        if (empty($searchTerm)) {
+            return [];
+        }
+        
+        // Si es un número (cédula o teléfono), buscar exacto primero
+        if (is_numeric($searchTerm)) {
+            $sql = "SELECT c.* FROM clientes c 
+                    JOIN cargas_excel ce ON c.carga_excel_id = ce.id 
+                    WHERE c.carga_excel_id = ? 
+                    AND ce.usuario_coordinador_id = ?
+                    AND (c.cedula = ? OR c.telefono = ? OR c.celular2 = ?)
+                    ORDER BY 
+                        CASE 
+                            WHEN c.cedula = ? THEN 1
+                            WHEN c.telefono = ? THEN 2
+                            WHEN c.celular2 = ? THEN 3
+                            ELSE 4
+                        END,
+                        c.nombre ASC
+                    LIMIT 100";
+            
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute([
+                $cargaId, 
+                $coordinadorId, 
+                $searchTerm, 
+                $searchTerm, 
+                $searchTerm,
+                $searchTerm,
+                $searchTerm,
+                $searchTerm
+            ]);
+            
+            $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            
+            // Si encontramos resultados exactos, devolverlos
+            if (!empty($results)) {
+                return $results;
+            }
+        }
+        
+        // Búsqueda con LIKE para texto parcial
+        $searchTermLike = '%' . $searchTerm . '%';
+        
+        // Usar FULLTEXT search si el término tiene más de 2 caracteres
+        if (strlen($searchTerm) > 2) {
+            $sql = "SELECT c.*, 
+                           MATCH(c.nombre, c.cedula, c.telefono, c.celular2, c.email) 
+                           AGAINST(? IN NATURAL LANGUAGE MODE) as relevance
+                    FROM clientes c 
+                    JOIN cargas_excel ce ON c.carga_excel_id = ce.id 
+                    WHERE c.carga_excel_id = ? 
+                    AND ce.usuario_coordinador_id = ?
+                    AND MATCH(c.nombre, c.cedula, c.telefono, c.celular2, c.email) 
+                        AGAINST(? IN NATURAL LANGUAGE MODE)
+                    ORDER BY relevance DESC, c.nombre ASC
+                    LIMIT 1000";
+            
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute([$searchTerm, $cargaId, $coordinadorId, $searchTerm]);
+            $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            
+            // Si encontramos resultados con FULLTEXT, devolverlos
+            if (!empty($results)) {
+                return $results;
+            }
+        }
+        
+        // Fallback a búsqueda LIKE tradicional
+        $sql = "SELECT c.* FROM clientes c 
+                JOIN cargas_excel ce ON c.carga_excel_id = ce.id 
+                WHERE c.carga_excel_id = ? 
+                AND ce.usuario_coordinador_id = ?
+                AND (c.nombre LIKE ? 
+                     OR c.cedula LIKE ? 
+                     OR c.telefono LIKE ? 
+                     OR c.celular2 LIKE ? 
+                     OR c.email LIKE ?)
+                ORDER BY 
+                    CASE 
+                        WHEN c.cedula LIKE ? THEN 1
+                        WHEN c.nombre LIKE ? THEN 2
+                        WHEN c.telefono LIKE ? THEN 3
+                        WHEN c.celular2 LIKE ? THEN 4
+                        ELSE 5
+                    END,
+                    c.nombre ASC
+                LIMIT 1000";
+        
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            $cargaId, 
+            $coordinadorId, 
+            $searchTermLike, 
+            $searchTermLike, 
+            $searchTermLike, 
+            $searchTermLike, 
+            $searchTermLike,
+            $searchTermLike,
+            $searchTermLike,
+            $searchTermLike,
+            $searchTermLike
+        ]);
+        
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
     

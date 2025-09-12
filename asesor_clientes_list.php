@@ -834,6 +834,28 @@
             display: inline-block;
         }
         
+        .historial-proxima-fecha {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 8px;
+            padding: 12px 15px;
+            margin-top: 10px;
+            border-left: 4px solid #ef4444;
+        }
+        
+        .historial-proxima-fecha strong {
+            color: #dc2626;
+            font-size: 0.9rem;
+        }
+        
+        .proxima-fecha-texto {
+            color: #dc2626;
+            font-weight: 600;
+            font-size: 1rem;
+            display: block;
+            margin-top: 5px;
+        }
+        
         .loading {
             text-align: center;
             padding: 40px;
@@ -1884,6 +1906,13 @@
             let html = '<div class="historial-container">';
             
             historial.forEach((gestion, index) => {
+                // Verificar si es "VOLVER A LLAMAR" y tiene próxima fecha
+                const esVolverLlamar = gestion.resultado && 
+                    (gestion.resultado.includes('VOLVER A LLAMAR') || 
+                     gestion.resultado.includes('Agenda Llamada de Seguimiento'));
+                
+                const tieneProximaFecha = gestion.proxima_fecha && gestion.proxima_fecha !== 'null';
+                
                 html += `
                     <div class="historial-item">
                         <div class="historial-header">
@@ -1909,6 +1938,20 @@
                         </div>
                         ${gestion.monto_venta ? `<div class="historial-venta">💰 Venta: $${parseInt(gestion.monto_venta).toLocaleString('es-CO')}</div>` : ''}
                         ${gestion.duracion_llamada ? `<div class="historial-duracion">⏱️ Duración: ${gestion.duracion_llamada} min</div>` : ''}
+                        ${esVolverLlamar && tieneProximaFecha ? `
+                            <div class="historial-proxima-fecha">
+                                🔔 <strong>Próxima Llamada:</strong><br>
+                                <span class="proxima-fecha-texto">
+                                    ${new Date(gestion.proxima_fecha).toLocaleDateString('es-ES', {
+                                        day: '2-digit',
+                                        month: '2-digit',
+                                        year: 'numeric',
+                                        hour: '2-digit',
+                                        minute: '2-digit'
+                                    })}
+                                </span>
+                            </div>
+                        ` : ''}
                     </div>
                 `;
             });
